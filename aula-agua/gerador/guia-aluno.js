@@ -4,6 +4,7 @@ const { H1, H2, H3, P, UL, OL, TAB, NOTA, CODIGO, CAPA, DOC, SUMARIO, QUEBRA, ES
 const COD = (n) => path.join(__dirname, "..", "codigo", n, n + ".ino");
 const FIG = (n) => path.join(__dirname, "..", "esquemas", "saida", n + ".png");
 const LOGOS = path.join(__dirname, "..", "..", "imagens", "logos");
+const TUT = (n) => path.join(__dirname, "tutorial-ph4502c", n);   // figuras do tutorial do pH-4502C (figuras.py)
 
 const MONITOR = (rede) => [
   P(`O sketch do ESP32 cria a rede Wi‑Fi **${rede}** (senha \`12345678\`). Conecte o celular a ela (desligue os dados móveis) e abra **http://192.168.4.1**: a página mostra o valor principal, os outros valores em cartões, um gráfico das últimas leituras e um aviso de **ALERTA**. Os arquivos \`monitor_wifi.h\` e \`pagina_web.h\` precisam estar **na mesma pasta** do sketch (a IDE os abre como abas).`),
@@ -54,9 +55,19 @@ arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 aula-agua/codigo/01b
   H1("Parte 1 — pH‑4502C: a acidez da água"),
   H2("O que é e para que serve"),
   P("A **placa pH‑4502C** com **sonda de vidro BNC** mede o **pH de 0 a 14** (±0,1 depois de calibrada) de água de torneira, de aquário, de piscina, de solução hidropônica, de sucos, vinagre, leite, sabão… É o instrumento de qualquer laboratório de química e também o sensor que o nó `horta/no1` da telemetria usa para cuidar da solução nutritiva da bancada hidropônica."),
-  H2("A química: o que é pH e como um vidro o mede"),
-  P("Na água, uma fração minúscula das moléculas se separa em **H⁺** e **OH⁻**. **pH = −log₁₀[H⁺]**: em água pura [H⁺] = 10⁻⁷ mol/L → pH 7. Cada unidade de pH é **10 vezes** mais íons H⁺: vinagre (pH 3) tem 10 000 vezes mais H⁺ que água pura. Ácido < 7 < básico (alcalino). Plantas absorvem bem os nutrientes entre pH 5,5 e 6,5; peixes de aquário gostam de 6,5–7,5; a água tratada chega à torneira entre 6,0 e 9,5."),
-  P("A **sonda** é uma **célula eletroquímica**: um bulbo de **vidro especial** (silicato com lítio) separa a solução interna (pH 7 fixo) da amostra. Os íons H⁺ das duas faces “trocam de lugar” com íons do vidro e geram uma **diferença de potencial** proporcional à diferença de pH — a **equação de Nernst**: E = −59,16 mV × (pH − 7) a 25 °C. Ou seja: **0 mV em pH 7; +177 mV em pH 4; −177 mV em pH 10**. Um segundo eletrodo (de referência, Ag/AgCl, no mesmo corpo) fecha o circuito. Esse sinal é minúsculo e de altíssima impedância (~100 MΩ): a placa 4502C tem um amplificador que o multiplica por ~3 e o desloca para **0–5 V, com pH 7 ≈ 2,5 V** — e é isso que lemos."),
+  H2("A química: o que é pH"),
+  P("Na água, uma fração minúscula das moléculas se separa em **H⁺** e **OH⁻** e volta a se juntar o tempo todo. A 25 °C o produto das duas concentrações é fixo: [H⁺] × [OH⁻] = 10⁻¹⁴. Um **ácido** solta H⁺; uma **base** retira H⁺. Como a concentração de H⁺ dos líquidos comuns varia cem trilhões de vezes, guarda‑se só o expoente: **pH = −log₁₀[H⁺]**. Em água pura [H⁺] = 10⁻⁷ mol/L → pH 7. Ácido < 7 < básico (alcalino)."),
+  ...FIGURA(TUT("escala_ph.png"), "A escala de pH: concentração de H⁺, líquidos do dia a dia (valores aproximados), a faixa da solução nutritiva da hidroponia e os tampões da calibração.", 1.15),
+  UL(["**Cada unidade de pH é um fator 10.** Vinagre (pH 3) tem 10 000 vezes mais H⁺ que água pura. Uma solução que passa de pH 6 para 7 perdeu 90 % dos íons H⁺.",
+    "**Diferenças pequenas importam.** Errar 0,3 no pH é errar por um fator 2 na concentração de H⁺. Por isso calibramos.",
+    "**Neutro é pH 7 só a 25 °C**, e o pH de qualquer líquido muda um pouco com a temperatura: anote os dois juntos.",
+    "**Solução tampão** é uma mistura que segura o pH quase fixo mesmo recebendo um pouco de ácido ou de base. Por isso os tampões servem de padrão, e por isso a água destilada (sem tampão nem sais) dá uma leitura que não para."]),
+  P("Peixes de aquário gostam de pH 6,5–7,5; a água tratada chega à torneira entre 6,0 e 9,5; as plantas da hidroponia absorvem bem os nutrientes entre 5,5 e 6,5 (veja o fim desta parte)."),
+  ESPACO(70),   // empurra o titulo para a pagina seguinte (ficava sozinho no pe da pagina)
+  H2("Como um vidro mede o pH"),
+  P("A **sonda** é uma **célula eletroquímica**, uma pequena pilha. Um bulbo de **vidro especial**, muito fino, separa a solução interna (pH 7 fixo) da amostra. Os íons H⁺ das duas faces trocam de lugar com íons do vidro e geram uma **diferença de potencial** proporcional à diferença de pH — a **equação de Nernst**: E = −59,16 mV × (pH − 7) a 25 °C. Ou seja: **0 mV em pH 7; +177 mV em pH 4; −177 mV em pH 10**. Um segundo eletrodo (de referência, prata com cloreto de prata em KCl, no mesmo corpo) fecha o circuito, tocando a amostra por uma junção porosa."),
+  ...FIGURA(TUT("eletrodo.png"), "Corte esquemático da sonda (eletrodo combinado), fora de escala. O fio central vem do bulbo de vidro; o segundo, do eletrodo de referência.", 0.8),
+  P("Esse sinal é minúsculo e de altíssima impedância (~100 MΩ): um multímetro comum ou um pino do Arduino “puxam” corrente demais e a tensão desaba. A placa 4502C tem um amplificador que quase não puxa corrente, multiplica o sinal por ~3 e o desloca para **0–5 V, com pH 7 ≈ 2,5 V** — e é isso que lemos."),
   NOTA("Por que calibrar sempre", ["Cada sonda tem seu **offset** (pH 7 não dá exatamente 2,5 V) e sua **inclinação** (mV por pH cai com a idade). A calibração de **dois pontos** (tampão pH 7 e pH 4 ou 10) resolve ambos: é uma **reta** V = V7 + inclinação × (pH − 7). Repita a calibração toda semana de uso.",
     "**Temperatura:** a inclinação de Nernst cresce 0,34 %/°C (59,16 mV a 25 °C; 54,2 mV a 0 °C). Entre 20 e 30 °C o erro é menor que 0,05 pH perto de pH 7 — desprezível para nós."]),
   ESPACO(),
@@ -104,6 +115,30 @@ arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 aula-agua/codigo/01b
     "Sonda em **pH 7**, espere o valor parar (1–2 min), digite `c7`.", "Enxágue com água destilada, seque encostando (não esfregue), sonda em **pH 4**, espere, digite `c4`. A inclinação aparece: espere algo entre −0,15 e −0,19 V/pH.",
     "Confira com o terceiro tampão (pH 10): erro ≤ 0,1. Se a inclinação estiver longe de −0,177, a sonda está velha ou o BNC está mal encaixado.",
     "Meça amostras: vinagre (~2,5–3), suco de limão (~2), refrigerante (~2,5–3), água da torneira (~6,5–7,5), água com bicarbonato (~8,3), sabão diluído (~10)."]),
+  H3("A conta da reta, feita à mão"),
+  P("Ao receber `c7` e `c4`, o sketch calcula a reta que passa pelos dois tampões. Faça a conta uma vez no caderno, com os seus números:"),
+  CODIGO(`ponto 1 (tampao 7,00):  V7 = 2,560 V          ponto 2 (tampao 4,00):  V4 = 3,040 V
+
+inclinacao = (V4 - V7) / (4,00 - 7,00) = (3,040 - 2,560) / (-3,00) = -0,160 V/pH
+saude da sonda = -0,160 / -0,177 = 90 %
+
+pH = 7 + (V - V7) / inclinacao          amostra com V = 2,700 V:  pH = 7 + 0,140 / (-0,160) = 6,13`, { arquivo: false, titulo: "calibração de dois pontos: exemplo no Uno" }),
+  ...FIGURA(TUT("reta_exemplo.png"), "A conta do exemplo em gráfico: a reta cheia passa pelos dois tampões; a tracejada é a reta ideal.", 1.05),
+  NOTA("Três cuidados que evitam medida errada", ["**Tampões 6,86 e 9,18.** Os comandos supõem tampões de pH exatamente 7, 4 e 10. O 4,01 e o 10,01 servem. Com o **6,86** no lugar do 7 o erro é de 0,14 perto do neutro; o **9,18 nunca** deve ser usado com o `c10` (erro de mais de 1 pH).",
+    "**A calibração vale para uma montagem.** Trocou do Uno para o ESP32, mexeu no divisor ou trocou a sonda: calibre de novo. E repita toda semana de uso.",
+    "**A sonda mora molhada.** Guarde‑a na tampa com solução de armazenamento (KCl 3 mol/L), nunca em água destilada (que serve só para enxaguar). Se secou, 24 h de molho antes de calibrar."]),
+  ESPACO(),
+  H2("O pH na hidroponia"),
+  P("Na **hidroponia** a planta cresce sem solo, com as raízes numa **solução nutritiva**. Na bancada **NFT** do Espaço CRIA (25 posições de alface), a solução é bombeada do reservatório para a ponta alta de canais inclinados, escorre em filme fino pelas raízes e volta por gravidade. Sem o solo para amortecer, o pH da solução decide **quais nutrientes continuam dissolvidos** na forma que a raiz absorve."),
+  ...FIGURA(TUT("nutrientes.png"), "pH e disponibilidade de nutrientes na solução nutritiva. Faixa larga: disponível; faixa estreita: pouco disponível. Azul: macronutrientes; laranja: micronutrientes. Diagrama qualitativo, com limites aproximados.", 1.2),
+  UL(["**Acima de pH 6,5** o ferro oxida e precipita, e manganês, boro, cobre e zinco deixam de estar disponíveis: as folhas novas amarelam (clorose). **Acima de 7**, fósforo e cálcio precipitam juntos. **Abaixo de 5**, a raiz sofre e outros nutrientes faltam. Daí a faixa de trabalho de **5,5 a 6,5** (alface: perto de 6,0).",
+    "**O pH não fica parado.** A planta troca íons com a solução: ao absorver nitrato, libera OH⁻ e o pH sobe; a água de torneira traz bicarbonato, que também empurra o pH para cima. Em hidroponia o pH pode mudar de 1 a 2 unidades num dia: mede‑se **todo dia**.",
+    "**A outra medida é a condutividade elétrica (CE)**, que diz quanto sal há na solução (alface: entre 1,2 e 1,8 mS/cm). Ajusta‑se primeiro a CE e depois o pH.",
+    "**Para corrigir**, usa‑se um ácido diluído (em geral ácido fosfórico, o “pH down”) para baixar e hidróxido de potássio diluído para subir, **aos poucos**, misturando e medindo de novo. Ácidos e bases concentrados são manuseados só pelo professor, com óculos e luvas."]),
+  ...FIGURA(TUT("bancada_nft.png"), "Esquema da bancada NFT com os sensores do nó `horta/no1` da telemetria (fora de escala). A sonda de pH fica no reservatório, e a placa pH‑4502C, na caixa de proteção.", 1.2),
+  P("No nó `horta/no1` a placa de pH é a mesma desta aula, lida pelo ADS1115 (Parte 4). Duas regras nascem da vida no reservatório: o sensor de **condutividade só é ligado na hora da própria leitura**, porque a corrente que ele injeta na água desvia o pH; e a sonda, mergulhada o tempo todo, suja e deriva mais depressa, então é conferida num tampão **toda semana**."),
+  NOTA("Para ir mais fundo", ["O **Tutorial do sensor de pH pH‑4502C** (`aula-agua/saida/Tutorial-pH-4502C-Instalacao-e-Calibracao.pdf`) detalha cada etapa: os três passos da calibração com critérios de aceitação, compensação de temperatura, erros do conversor A/D, limpeza da sonda, faixas de pH e condutividade por cultura, como corrigir a solução e a ligação e a calibração do nó `horta/no1`. Traz também a ficha de calibração para imprimir."]),
+  ESPACO(),
   H2("Teste no ESP32 com o celular"),
   P("O Po vai de 0 a 5 V; o ESP32 só aguenta 3,3 V. O **divisor 1 kΩ / 2 kΩ** entrega 2/3 da tensão (máximo 3,33 V). A calibração é feita **com o divisor montado** — ela absorve o fator 2/3 e as imperfeições do ADC do ESP32 (que são muitas, como você verá na Parte 4). Por isso os valores padrão no sketch são 1,667 V e −0,118 V/pH."),
   ...FIGURA(FIG("01b_ph4502c_esp32"), "Parte 1 — pH‑4502C no ESP32: V+ no VIN (5 V), Po → 1 kΩ → GPIO 34 → 2 kΩ → GND (divisor na metade de baixo da protoboard)."),

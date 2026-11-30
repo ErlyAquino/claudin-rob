@@ -9,7 +9,8 @@
   O sensor fica virado para cima, na altura das folhas, sem sombra de fio nem de folha.
 
   O que ele faz: mede a iluminancia (lux) a cada segundo, troca de faixa sozinho sob sol forte,
-  estima a luz util para a planta (PPFD) e soma a luz das ultimas 24 horas (DLI estimado).
+  e, sob sol ou LED branco, estima a luz util para a planta (PPFD) e soma a luz das ultimas
+  24 horas (DLI estimado). Sob LED vermelho e azul mostra so o lux e as horas de luz.
 
   Celular: entre na rede "Horta-Luz" (senha 12345678) e abra http://192.168.4.1
   Monitor Serial (115200, "Nova linha"):  c 850 = o luximetro ao lado marca 850 lx
@@ -37,7 +38,9 @@ Preferences memoria;
 BH1750 sensor(ENDERECO);
 
 float fator = 1.0;                             // correcao da conferencia com o luximetro
-float luxPorUmol = 54.0;                       // fonte de luz: 54 = sol; 67 = LED branco
+// Fonte de luz, em lux por umol/m2/s: 54 = sol; 67 = LED branco; 0 = LED vermelho e azul, o
+// painel da bancada, para o qual o lux nao estima a luz util: PPFD e DLI ficam sem valor.
+float luxPorUmol = 0;
 float dliMin = 12, dliMax = 17;                // meta de luz diaria, em mol/m2/dia
 float lux = 0, ppfd = 0;
 byte mtreg = MTREG_NORMAL;
@@ -53,6 +56,8 @@ int gavetaAtual = 0, gavetasUsadas = 1;
 unsigned long inicioDaGaveta = 0;
 
 // ------------------------------------------------------------------ medida
+float estimarPpfd() { return luxPorUmol > 0 ? lux / luxPorUmol : 0; }   // 0 = sem estimativa
+
 float limiteDaFaixa() { return 65535.0 / 1.2 * 69.0 / mtreg; }
 
 // Sob sol forte a faixa de fabrica satura: encurta o tempo de medida (MTreg) e a faixa dobra.
@@ -109,7 +114,7 @@ void medir() {
   if (bruto < 0) { sensorPresente = false; jaMediu = false; return; }
   saturado = bruto >= 0.995 * limiteDaFaixa();
   lux = bruto * fator;
-  ppfd = lux / luxPorUmol;
+  ppfd = estimarPpfd();
   if (jaMediu) somarNaGaveta(segundos);
   jaMediu = true;
   escolherFaixa(bruto);
@@ -134,7 +139,7 @@ bool corrigir(float referencia) {
   fator = f;
   memoria.putFloat("fator", fator);
   lux = referencia;
-  ppfd = lux / luxPorUmol;
+  ppfd = estimarPpfd();
   Serial.printf("Fator de correcao = %.3f (luximetro: %.0f lx)\n", fator, referencia);
   return true;
 }
@@ -165,21 +170,22 @@ void rotaZerar() {
   lux /= fator;
   fator = 1.0;
   memoria.putFloat("fator", fator);
-  ppfd = lux / luxPorUmol;
+  ppfd = estimarPpfd();
   rotaDados();
 }
 
 void rotaAjustes() {
   float lpu = servidor.arg("lpu").toFloat();
   float mn = servidor.arg("min").toFloat(), mx = servidor.arg("max").toFloat();
-  if (lpu < 10 || lpu > 100 || mn < 0 || mx > 60 || mn >= mx) {
+  bool fonteValida = lpu == 0 || (lpu >= 10 && lpu <= 100);   // 0 = LED vermelho e azul
+  if (!fonteValida || mn < 0 || mx > 60 || mn >= mx) {
     servidor.send(400, "application/json", "{\"erro\":\"ajuste invalido\"}");
     return;
   }
   luxPorUmol = lpu; dliMin = mn; dliMax = mx;
   memoria.putFloat("lpu", luxPorUmol);
   memoria.putFloat("min", dliMin); memoria.putFloat("max", dliMax);
-  ppfd = lux / luxPorUmol;
+  ppfd = estimarPpfd();
   rotaDados();
 }
 

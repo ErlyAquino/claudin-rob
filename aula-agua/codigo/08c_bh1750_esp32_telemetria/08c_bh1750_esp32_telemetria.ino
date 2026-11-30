@@ -8,7 +8,7 @@
   O que ele faz: a cada 10 s le a iluminancia e publica no broker da escola, nos topicos do
   catalogo (telemetria-cria/mqtt/catalogo-topicos.md):
      cria/<projeto>/<no>/iluminancia    lx         a mesma grandeza do no horta/no2
-     cria/<projeto>/<no>/dli-estimado   mol/m2/d   luz somada desde a meia-noite (estimativa)
+     cria/<projeto>/<no>/dli-estimado   mol/m2/d   soma do dia (estimativa; so com PUBLICAR_DLI)
   O servidor grava no banco e o painel mostra o no sozinho, sem mudar nada no servidor.
 
   Ligacoes (as mesmas dos sketches 08 e 08b, e as do horta/no2):
@@ -43,7 +43,9 @@ const char* NO = "no8";           // troque por um numero livre no painel
 const uint8_t PINO_SDA = 21, PINO_SCL = 22;
 const uint8_t ENDERECO = 0x23;                 // 0x5C com o pino ADDR no 3V3
 const float FATOR_DE_CORRECAO = 1.0;           // da conferencia com o luximetro; 1.0 = sem
-const bool PUBLICAR_DLI = true;                // false: publica so a iluminancia
+// A soma da luz do dia (DLI) so vale sob sol ou LED branco. Sob o painel de LED vermelho e azul
+// da bancada o lux nao estima a luz util: deixe em false. Com true, escolha a fonte abaixo.
+const bool PUBLICAR_DLI = false;
 const float LUX_POR_UMOL = 54.0;               // fonte de luz: 54 = sol; 67 = LED branco
 const long FUSO_EM_SEGUNDOS = -3 * 3600;       // horario de Brasilia: o dia vira a meia-noite
 const uint8_t MTREG_NORMAL = 69;               // faixa de fabrica: ate 54612 lx

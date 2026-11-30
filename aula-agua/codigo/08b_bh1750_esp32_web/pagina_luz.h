@@ -1,7 +1,8 @@
 /*
   pagina_luz.h: a pagina que o ESP32 entrega ao celular (HTML + CSS + JavaScript num so texto).
   A pagina pede /dados a cada 2 s e manda a correcao do luximetro (/corrigir?ref=850, /zerar)
-  e os ajustes (/ajustes?lpu=54&min=12&max=17: fonte de luz e meta de luz diaria).
+  e os ajustes (/ajustes?lpu=54&min=12&max=17: fonte de luz e meta de luz diaria; lpu=0 e o
+  LED vermelho e azul, sem estimativa de PPFD nem de DLI).
 */
 #pragma once
 
@@ -74,6 +75,7 @@ const char PAGINA_LUZ[] PROGMEM = R"HTML(<!doctype html>
     <h2>Fonte de luz e meta diária</h2>
     <label>Fonte
       <select id="lpu">
+        <option value="0">LED vermelho e azul</option>
         <option value="54">Sol (54 lx por µmol)</option>
         <option value="67">LED branco (67 lx por µmol)</option>
       </select>
@@ -121,13 +123,18 @@ const char PAGINA_LUZ[] PROGMEM = R"HTML(<!doctype html>
     el("estado").className = "cartao " + f[0];
     el("lux").innerHTML = (d.sit == "erro" ? "–" : milhar(d.lux)) + " <small>lux</small>";
     el("frase").textContent = f[1];
-    el("ppfd").textContent = pt(d.ppfd, 0) + " µmol/m²/s";
-    el("dli").textContent = pt(d.dli, 1) + " mol/m² em " + pt(d.horas, 1) + " h";
+    const estima = d.lpu > 0;   // sob LED vermelho e azul o lux nao estima a luz util
+    el("ppfd").textContent = estima ? pt(d.ppfd, 0) + " µmol/m²/s" : "sem estimativa";
+    el("dli").textContent = estima ? pt(d.dli, 1) + " mol/m² em " + pt(d.horas, 1) + " h"
+                                   : "sem estimativa";
     el("horas").textContent = pt(d.luz, 1) + " h";
     el("faixa").textContent = "até " + milhar(d.faixa) + " lx";
     el("fator").textContent = pt(d.fator, 3);
     const m = el("meta");
-    if (d.horas < 23.9) {       // so compara com a meta quando ha um dia inteiro medido
+    if (!estima) {
+      m.className = "";
+      m.textContent = "LED vermelho e azul: o lux serve para comparar, não para a meta.";
+    } else if (d.horas < 23.9) {   // so compara com a meta com um dia inteiro medido
       m.className = "";
       m.textContent = "A meta (" + d.min + " a " + d.max + ") só vale com 24 h de medida.";
     } else if (d.dli < d.min) {

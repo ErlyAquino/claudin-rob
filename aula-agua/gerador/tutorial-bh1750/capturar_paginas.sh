@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Capturas de tela do tutorial do sensor de luz BH1750, com o Edge/Chrome sem janela:
-#   pagina_celular.png   a pagina do sketch 08b (simular_pagina.js), em dois momentos: de dia, na meta, e de noite, depois de um dia fraco
+#   pagina_celular.png   a pagina do sketch 08b (simular_pagina.js), em dois casos: sob o painel vermelho e azul (sem estimativa) e sob LED branco, na meta
 #   painel_telemetria.png  o painel da telemetria-cria (simular_painel.js) com o no teste/no8 do sketch 08c
 # Uso (Git Bash no Windows):  bash capturar_paginas.sh
 #   NAVEGADOR=/caminho/do/chrome   troca o navegador;   TELEMETRIA_DIR=/caminho/telemetria-cria   troca o repositorio
@@ -13,8 +13,8 @@ foto() {   # foto <url> <arquivo> <largura,altura> <ms de espera>
          --virtual-time-budget="$4" --screenshot="$(win "$PWD/$2")" "$1" 2>/dev/null
 }
 
-node simular_pagina.js 8771 13900 12.1 16 67 & P1=$!
-node simular_pagina.js 8773 0 9.4 12.4 54 & P2=$!
+node simular_pagina.js 8771 9200 0 12 0 & P1=$!
+node simular_pagina.js 8773 13900 12.1 16 67 & P2=$!
 sleep 1
 foto "http://localhost:8771/" pagina_dia.png 460,1330 200000
 foto "http://localhost:8773/" pagina_noite.png 460,1330 200000
