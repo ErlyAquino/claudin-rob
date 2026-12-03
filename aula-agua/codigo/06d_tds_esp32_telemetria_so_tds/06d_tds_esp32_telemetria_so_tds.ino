@@ -3,9 +3,9 @@
   Placa: DOIT ESP32 DEVKIT V1 (30 pinos)
   Bibliotecas: CriaTelemetria (telemetria-cria/firmware/biblioteca-cria) e PubSubClient
 
-  E o sketch 06c sem o DS18B20: so o sensor de condutividade ligado, com a mesma montagem do
-  primeiro teste (sketch 06). A cada 10 s publica no broker da escola
-  (telemetria-cria/mqtt/catalogo-topicos.md, projeto "teste"):
+  E o sketch 06c sem o DS18B20: so o sensor de condutividade. A cada 13 s publica no broker da
+  escola (telemetria-cria/mqtt/catalogo-topicos.md, projeto "teste"):
+     cria/<projeto>/<no>/tds-ligado      ms      aviso: "vou ligar o sensor por este tempo"
      cria/<projeto>/<no>/condutividade   uS/cm   curva do fabricante + reta de calibracao, supondo 25 C
      cria/<projeto>/<no>/tds             ppm     solidos dissolvidos: condutividade x FATOR_TDS
      cria/<projeto>/<no>/tensao          V       saida A do sensor, antes de qualquer conta
@@ -16,9 +16,22 @@
   costuma pedir um fator entre 0,5 e 0,7.
   O servidor grava no banco e o painel mostra o no sozinho, sem mudar nada no servidor.
 
-  Ligacoes (as mesmas do sketch 06; a ordem dos pinos esta escrita na placa:  -  +  A):
-    TDS Meter   -  -> GND      +  -> 3V3      A -> GPIO 34
+  Ligacoes (a ordem dos pinos esta escrita na placa:  -  +  A):
+    TDS Meter   -  -> GND      +  -> GPIO 32 (ligado so durante a medida)      A -> GPIO 34
   So a SONDA vai na agua. A placa azul e o conector nao sao a prova d'agua.
+
+  POR QUE O + VAI NO GPIO 32 E NAO NO 3V3: o sensor de condutividade aplica tensao na agua.
+  Ligado o tempo todo, ele desloca a leitura da sonda de pH que esta na mesma agua em 2 a 3
+  unidades de pH (ensaio de 03/12/2026: telemetria-cria/validacao/
+  interferencia-ph-condutividade-2026-12-03). Por isso o programa:
+    1. avisa o servidor, no topico tds-ligado, que o sensor vai ficar ligado;
+    2. liga o sensor pelo GPIO 32, espera ele responder, le e desliga (cerca de 1 s);
+    3. mede a cada 13 s, e nao a cada 10 s como o no do pH. Com 10 s nos dois, a medida da
+       condutividade cairia sempre no mesmo ponto do ciclo do pH: ou nunca atrapalharia, ou
+       atrapalharia TODAS as leituras por horas. Com 13 s ela cai cada vez num ponto diferente
+       e atrapalha cerca de uma leitura de pH em cada seis, nunca duas seguidas.
+  O servidor descarta do filtro do pH as leituras feitas no trecho avisado
+  (telemetria-cria/servidor/src/interferencia.js).
 
   SEM TERMOMETRO: a condutividade sobe cerca de 2 % por grau. Este sketch nao mede a
   temperatura; ele usa o valor fixo de TEMPERATURA_DA_AGUA, abaixo. Meca a agua com um
@@ -50,6 +63,14 @@ const char* NO = "no13";          // troque por um numero livre no painel
 #define SIMULAR_SENSORES 0
 
 const int PINO_TDS = 34;                       // saida A do sensor (ADC1: funciona com o Wi-Fi)
+const int PINO_ALIMENTACAO_TDS = 32;           // pino + do sensor
+const bool DESLIGAR_TDS_ENTRE_LEITURAS = true; // o sensor ligado atrapalha a sonda de pH
+const uint32_t ESPERA_TDS_LIGADO_MS = 800;     // tempo para a saida do sensor estabilizar
+const uint32_t AVISO_ANTES_DE_LIGAR_MS = 150;  // o aviso precisa chegar ao servidor antes
+// Tempo que o servidor deve considerar "sensor ligado", contado do aviso: a antecedencia, a
+// espera e a medida (30 leituras a cada 5 ms), com folga.
+const uint32_t TEMPO_AVISADO_MS = AVISO_ANTES_DE_LIGAR_MS + ESPERA_TDS_LIGADO_MS + 200;
+const uint32_t INTERVALO_MS = 13000;           // 13 s: nao coincide com os 10 s do no do pH
 const double TEMPERATURA_DA_AGUA = 25.0;       // C, medida com um termometro (nao ha DS18B20)
 const double COEFICIENTE_DE_TEMPERATURA = 0.02;   // 2 % por grau, referido a 25 C
 const double FATOR_TDS = 0.5;                  // ppm = CE (uS/cm) x 0,5, como no sketch 06
@@ -88,8 +109,15 @@ double tensaoDoTds() {
 }
 
 // Condutividade a 25 C, em uS/cm, pela curva do fabricante: o "bruto" que a calibracao corrige.
+// O sensor so fica ligado aqui dentro: liga, espera a saida estabilizar, le e desliga.
+// A ferramenta de calibracao (calibrar.py) tambem le por esta funcao.
 double condutividadeSemCalibrar() {
+  if (DESLIGAR_TDS_ENTRE_LEITURAS) {
+    digitalWrite(PINO_ALIMENTACAO_TDS, HIGH);
+    delay(ESPERA_TDS_LIGADO_MS);
+  }
   double v = ultimaTensao = tensaoDoTds();
+  if (DESLIGAR_TDS_ENTRE_LEITURAS) digitalWrite(PINO_ALIMENTACAO_TDS, LOW);
   if (v < MENOR_TENSAO_V || v > MAIOR_TENSAO_V) return NAN;   // sonda no ar ou fim da escala
   double ce = 133.42 * v * v * v - 255.86 * v * v + 857.39 * v;
   return ce / (1.0 + COEFICIENTE_DE_TEMPERATURA * (TEMPERATURA_DA_AGUA - 25.0));
@@ -99,6 +127,14 @@ double condutividadeSemCalibrar() {
 void setup() {
   Serial.begin(115200);
   analogSetPinAttenuation(PINO_TDS, ADC_11db);
+  pinMode(PINO_ALIMENTACAO_TDS, OUTPUT);
+  digitalWrite(PINO_ALIMENTACAO_TDS, DESLIGAR_TDS_ENTRE_LEITURAS ? LOW : HIGH);
+#if !SIMULAR_SENSORES
+  // Com o sensor desligado a saida A fica perto de 0 V. Se nao ficar, o + nao esta no GPIO 32.
+  delay(300);
+  if (DESLIGAR_TDS_ENTRE_LEITURAS && tensaoDoTds() > MENOR_TENSAO_V)
+    Serial.println("[ce] ATENCAO: o sensor parece ligado o tempo todo. O + esta no GPIO 32, e nao no 3V3?");
+#endif
 #if SIMULAR_SENSORES
   Serial.println("[ce] ATENCAO: SIMULAR_SENSORES esta ligado; as leituras sao inventadas.");
 #endif
@@ -116,9 +152,14 @@ void setup() {
 void loop() {
   calibracao.atender();                        // comandos da ferramenta de calibracao, pela USB
   no.manter();                                 // Wi-Fi, broker, hora certa e fila
-  if (!no.aCada(10000)) return;                // a cada 10 s, e so depois de acertar a hora
+  if (!no.aCada(INTERVALO_MS)) return;         // a cada 13 s, e so depois de acertar a hora
 
-  double condutividade = calibracao.ler("condutividade");
+  // Avisa ANTES de ligar: o servidor deixa de fora do filtro do pH as leituras deste trecho.
+  if (DESLIGAR_TDS_ENTRE_LEITURAS) {
+    no.publicar("tds-ligado", TEMPO_AVISADO_MS, "ms");
+    delay(AVISO_ANTES_DE_LIGAR_MS);
+  }
+  double condutividade = calibracao.ler("condutividade");   // liga, espera, le e desliga
   if (!isnan(ultimaTensao)) no.publicar("tensao", ultimaTensao, "V");
   if (isnan(condutividade) || condutividade < 0 || condutividade > 3000) {
     Serial.printf("[ce] condutividade fora da faixa do sensor (%.3f V na saida; vale de %.2f a %.2f V): nao publicada.\n",

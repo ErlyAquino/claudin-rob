@@ -12,6 +12,22 @@ const IMG = (n) => path.join(AQUI, n);
 const INO = (n, arq) => path.join(AQUI, "..", "..", "codigo", n, arq || n + ".ino");
 const VERDE = "E8F5E9", VERMELHO = "FDECEA";
 
+// Resultados do ensaio de 03/12/2026 (convívio com a sonda de pH). O arquivo é escrito por
+// telemetria-cria/validacao/interferencia-ph-condutividade-2026-12-03/exportar_para_o_tutorial.py,
+// junto com as figuras ensaio_*.png desta pasta.
+const E = require("./ensaio-2026-12-03.json");
+const n = (x, casas = 2) => x.toFixed(casas).replace(".", ",");
+const mil = (x) => Math.round(x).toLocaleString("pt-BR");
+// Linhas de um arquivo, da que contém `inicio` até a primeira seguinte que contém `fim`.
+function TRECHO(arquivo, inicio, fim) {
+  const linhas = require("fs").readFileSync(arquivo, "utf8").replace(/\r/g, "").split("\n");
+  const a = linhas.findIndex((l) => l.includes(inicio));
+  const b = linhas.findIndex((l, i) => i >= a && l.includes(fim));
+  if (a < 0 || b < 0) throw new Error(`trecho não encontrado em ${arquivo}: ${inicio} ... ${fim}`);
+  return linhas.slice(a, b + 1).join("\n");
+}
+const SL = E.sempre_ligado, RS = E.resposta, AL = E.alimentacao, FN = E.final;
+
 const corpo = [
   ...CAPA({
     logosDir: LOGOS, tipo: "Tutorial",
@@ -19,8 +35,8 @@ const corpo = [
     subtitulo: "O que a condutividade elétrica diz sobre a solução nutritiva, as faixas da alface e a hora de repor nutriente ou só água, a calibração do sensor, a montagem no ESP32 e os três programas: teste, página no celular e nó da Rede de Telemetria do Espaço CRIA",
     info: [
       "**Peças:** ESP32 DevKit V1, módulo TDS Meter V1.0 com sonda, DS18B20 à prova d'água, resistor de 4,7 kΩ e solução‑padrão de 1413 µS/cm",
-      "**Sketches:** `06_tds_teste_esp32`, `06b_tds_esp32_web`, `06c_tds_esp32_telemetria`",
-      "Espaço CRIA — novembro de 2026",
+      "**Sketches:** `06_tds_teste_esp32`, `06b_tds_esp32_web`, `06c_tds_esp32_telemetria`, `06d_tds_esp32_telemetria_so_tds` e `06e_tds_tempo_de_resposta`",
+      "Espaço CRIA — novembro de 2026; seção 12 refeita em dezembro de 2026, com o ensaio de convívio com a sonda de pH",
     ],
   }),
   ...SUMARIO(),
@@ -118,7 +134,7 @@ Exemplo: V = 1,73 V
     ["**Curva genérica.** Um polinômio só para todas as placas e sondas", "a calibração em um ponto acerta a leitura perto de 1413 µS/cm; longe dali o erro cresce", "verificar num segundo ponto e trabalhar perto do ponto calibrado"],
     ["**Conversor do ESP32.** Não lê abaixo de cerca de 0,15 V e tem pequenos desvios de linearidade", "não mede água quase pura (abaixo de uns 130 µS/cm)", "não é problema na solução nutritiva. O nó `horta/no1` usa um conversor externo, o ADS1115"],
     ["**Sem compensação de temperatura** no módulo", "leitura 2 % maior por grau", "DS18B20 junto da sonda (seção 10)"],
-    ["**Interfere na sonda de pH** quando as duas estão na mesma água", "o pH lido desvia enquanto o sensor de condutividade está ligado", "ligar o sensor só na hora da leitura, ou isolador (seção 12)"],
+    ["**Interfere na sonda de pH** quando as duas estão na mesma água", "com o sensor de condutividade ligado o tempo todo, o pH lido sobe de 2 a 3 unidades (medido em 03/12/2026)", "ligar o sensor só na hora da leitura (seção 12)"],
   ], [0.34, 0.36, 0.30]),
 
   // ---------------------------------------------------------------
@@ -272,7 +288,7 @@ Exemplo: CE atual 1,9   desejada 1,5   agua da torneira 0,2 mS/cm
   H2("8.1 Os pinos"),
   TAB(["Fio", "No ESP32", "Por quê"], [
     ["TDS: **−**", "GND", "terra"],
-    ["TDS: **+**", "3V3 no primeiro teste; **GPIO 32** nos sketches `06b` e `06c`", "pelo GPIO 32 o programa liga o sensor só durante a leitura (seção 12)"],
+    ["TDS: **+**", "3V3 no primeiro teste; **GPIO 32** nos sketches `06b`, `06c`, `06d` e `06e`", "pelo GPIO 32 o programa liga o sensor só durante a leitura (seção 12)"],
     ["TDS: **A**", "**GPIO 34**", "entrada analógica do conversor ADC1. O ADC2 deixa de funcionar com o Wi‑Fi ligado"],
     ["DS18B20: vermelho", "3V3", "alimentação"],
     ["DS18B20: preto", "GND", "terra"],
@@ -416,19 +432,121 @@ Daqui em diante:   CE a 25 C  =  curva(V)  x  K  /  [1 + 0,02 x (T - 25)]`, { ar
   // ---------------------------------------------------------------
   QUEBRA(),
   H1("12. A sonda de condutividade e a sonda de pH na mesma água"),
-  P("O sensor de condutividade **injeta corrente na solução**. A sonda de pH mede uma tensão minúscula entre o eletrodo de vidro e a solução. Com as duas na mesma água e ligadas ao mesmo circuito, a corrente da primeira aparece como erro na segunda. A documentação oficial do módulo não fala disso, mas o problema está descrito nos fóruns:"),
+  P("O sensor de condutividade **aplica tensão na solução**. A sonda de pH mede uma tensão minúscula, de 59 mV por unidade de pH, entre o eletrodo de vidro e a solução. Com as duas na mesma água e ligadas ao mesmo circuito, a tensão da primeira aparece como erro na segunda. A documentação oficial do módulo não fala disso, mas o problema está descrito nos fóruns:"),
   TAB(["Fonte", "O que relata"], [
     ["Fórum da DFRobot (2019)", "um usuário com o sensor TDS e o de pH viu a leitura do pH despencar depois de ler o TDS e levar mais de 10 minutos para voltar. A equipe da DFRobot respondeu que os medidores de TDS e de condutividade injetam sinal elétrico no líquido e recomendou um **isolador analógico** no sensor de TDS. No relato, cortar a alimentação com transistores não tinha resolvido"],
     ["Fórum do Arduino", "usuários contam que só desconectando o medidor de TDS o pH funcionava; sugerem alimentar cada sensor só na hora da própria leitura e deixar a condutividade por último"],
     ["Atlas Scientific", "o isolador é necessário quando o sensor capta interferência de outras sondas ou de bombas na mesma água"],
   ], [0.24, 0.76]),
   ESPACO(),
-  P("O nó `horta/no1` adota a solução por programa: o + do sensor de condutividade vai ao **GPIO 32**, e o nó liga o sensor, espera 0,8 s, lê e desliga. Os sketches `06b` e `06c` fazem o mesmo, com a constante `DESLIGAR_TDS_ENTRE_LEITURAS`. Os 3 a 6 mA do módulo cabem com folga num pino do ESP32."),
-  ...FIGURA(IMG("liga_desliga.png"), "O sensor de condutividade fica ligado cerca de 1 s a cada 10 s. O pH é lido com ele desligado.", 1.2),
-  NOTA("O que ainda não se sabe", [
-    "**Se desligar pelo GPIO basta nesta bancada.** Há um relato em que não bastou. O teste é simples: com as duas sondas no reservatório, compare o pH do painel com o sensor de condutividade funcionando e com ele **desconectado**. Se a diferença passar de 0,05, o remédio é o isolador analógico ou sondas mais afastadas.",
-    "**Se 0,8 s é tempo suficiente** para a saída do módulo estabilizar depois de ligado. Compare a leitura com o sensor ligado direto no 3V3 (`DESLIGAR_TDS_ENTRE_LEITURAS = false`). Se forem diferentes, aumente a espera.",
-    "**Se os 3,3 V do pino bastam.** A alimentação mínima do módulo é 3,3 V e um pino do ESP32 entrega um pouco menos sob carga. Se a leitura ficar instável, alimente o módulo pelo 3V3, sem desligar.",
+
+  H2("12.1 O que se mediu no Espaço CRIA"),
+  P(`Em ${E.data} o problema apareceu na bancada. O nó de pH (\`teste/no12\`) marcava cerca de ${n(SL.manha, 1)} na solução da horta, e o medidor manual marcava ${n(E.medidor_manual, 1)}. O nó da condutividade (\`teste/no13\`) rodava um programa de ensaio que deixava o sensor **ligado o tempo todo**, com o + no 3V3. Tirando e pondo as sondas no balde, o efeito se repetiu quatro vezes, sempre na leitura seguinte de pH, dez segundos depois:`),
+  TAB(["O que foi feito", "pH lido antes", "pH lido depois"], [
+    ["Sonda de pH entra no balde onde está a de condutividade", "6,5 (num copo de água mineral)", `${n(SL.manobra2)}`],
+    ["Sonda de condutividade sai do balde", `${n(SL.manobra2)}`, `${n(SL.manobra3)}`],
+    ["Sonda de condutividade volta ao balde", `${n(SL.manobra7_antes)}`, `${n(SL.manobra7_primeira, 1)} na leitura seguinte; ${n(SL.manobra7_fim, 1)} depois de 20 minutos`],
+    ["Sonda de condutividade sai do balde de novo", `${n(SL.manobra8_antes, 1)}`, `${n(SL.manobra8_depois, 1)}`],
+  ], [0.5, 0.22, 0.28]),
+  ESPACO(),
+  UL([`**Sozinha no balde, a sonda de pH leu entre ${n(SL.ph_sozinho_min)} e ${n(SL.ph_sozinho_max)}.** Com o sensor de condutividade ligado na mesma solução, leu de ${n(SL.deslocamento_min, 1)} a ${n(SL.deslocamento_max, 1)} unidades a mais.`,
+    "**O deslocamento não é fixo.** Variou de 2 a mais de 3 unidades no mesmo dia e continuou subindo por 15 minutos depois de a sonda entrar. Não dá para corrigir subtraindo um número.",
+    "**O ruído do pH não vem do sensor de condutividade.** Ele é do mesmo tamanho com a sonda de condutividade dentro ou fora do balde.",
+    "**O filtro de redução de ruído do servidor não é a causa:** ele trabalha com números que o nó já publicou, e a tensão medida pelo próprio nó já vem deslocada."]),
+  P("O registro completo, com as figuras e os dados, é o caderno de laboratório em `validacao/interferencia-ph-condutividade-2026-12-03/`, no repositório telemetria‑cria."),
+
+  H2("12.2 A solução, em três partes"),
+  TAB(["O que muda", "Onde", "Por quê"], [
+    ["O sensor fica desligado e só é ligado durante a medida", "no nó: o + do sensor vai ao **GPIO 32**, e não ao 3V3", "desligado, o sensor não aplica tensão na solução. Ele fica ligado cerca de 1 s a cada 13 s. Os 3 a 6 mA do módulo cabem com folga num pino do ESP32"],
+    ["O nó **avisa** o servidor antes de ligar o sensor", "no nó: mensagem `tds-ligado`; no servidor: `src/interferencia.js`", "a leitura de pH que cair nesse segundo pode sair deslocada. Com o aviso, o servidor sabe qual é e não a usa na estimativa"],
+    ["A condutividade é medida a cada **13 s**, e não a cada 10 s", "no nó", "o nó do pH mede a cada 10 s. Com 10 s nos dois, a medida da condutividade cairia sempre no mesmo ponto do ciclo do pH: ou nunca atrapalharia, ou atrapalharia **todas** as leituras por horas"],
+  ], [0.3, 0.3, 0.4]),
+  ESPACO(),
+  ...FIGURA(IMG("liga_desliga.png"), "O sensor de condutividade fica ligado cerca de 1 s a cada 13 s (laranja) e avisa o servidor antes (triângulo azul). A faixa cinza é o trecho que o servidor deixa fora do filtro do pH. Como o pH é lido a cada 10 s, só de vez em quando uma leitura cai nesse trecho.", 1.2),
+  P(`Como 13 e 10 não têm divisor comum, a medida da condutividade avança 3 s dentro do ciclo do pH a cada vez e só volta ao mesmo ponto depois de 130 s. O trecho que o servidor descarta dura ${n(FN.trecho_descartado_s, 2)} s, menos que esses 3 s: por isso nunca caem duas leituras de pH seguidas. Em média, cai uma em cada seis.`),
+  NOTA("E o nó `horta/no1`?", ["O nó da bancada lê o pH e a condutividade **no mesmo ESP32**. O programa dele lê primeiro o pH, com o sensor de condutividade desligado, e só depois liga o sensor para ler a condutividade. Não precisa do aviso nem dos 13 s. O aviso serve para quando os dois sensores estão em **nós diferentes**, como neste tutorial."]),
+
+  H2("12.3 No programa do nó"),
+  P("Os trechos abaixo são do sketch `06d_tds_esp32_telemetria_so_tds`, o que roda no nó `teste/no13`. O `06c` tem as mesmas linhas, com o termômetro a mais. Primeiro os ajustes:"),
+  CODIGO(TRECHO(INO("06d_tds_esp32_telemetria_so_tds"), "const int PINO_ALIMENTACAO_TDS", "const uint32_t INTERVALO_MS"), { arquivo: false, titulo: "06d: os ajustes do liga e desliga" }),
+  ESPACO(),
+  TAB(["Constante", "O que faz"], [
+    ["`PINO_ALIMENTACAO_TDS = 32`", "o pino que alimenta o sensor: em nível alto entrega 3,3 V; em nível baixo, 0 V"],
+    ["`DESLIGAR_TDS_ENTRE_LEITURAS`", "com `true`, o sensor só é ligado na medida. Com `false`, fica ligado sempre (serve para comparar)"],
+    ["`ESPERA_TDS_LIGADO_MS = 800`", `tempo entre ligar o sensor e começar a ler. O ensaio mostrou que ${n(RS.t99_s, 1)} s bastariam (seção 12.5)`],
+    ["`AVISO_ANTES_DE_LIGAR_MS = 150`", "antecedência do aviso: a mensagem precisa chegar ao servidor antes da leitura de pH que será atrapalhada"],
+    ["`TEMPO_AVISADO_MS`", "o tempo escrito no aviso: antecedência, espera e medida, com folga. Dá 1150 ms"],
+    ["`INTERVALO_MS = 13000`", "uma medida a cada 13 s"],
+  ], [0.4, 0.6]),
+  ESPACO(),
+  P("A leitura liga o sensor, espera, lê e desliga. Fica dentro da função de leitura, e não no `loop()`, porque a ferramenta de calibração pela USB lê o sensor por essa mesma função:"),
+  CODIGO(TRECHO(INO("06d_tds_esp32_telemetria_so_tds"), "// Condutividade a 25 C, em uS/cm, pela curva do fabricante", "return ce / (1.0") + "\n}", { arquivo: false, titulo: "06d: liga, espera, lê e desliga" }),
+  ESPACO(),
+  P("No laço principal, o aviso sai **antes** de o sensor ligar:"),
+  CODIGO(TRECHO(INO("06d_tds_esp32_telemetria_so_tds"), "void loop() {", "double condutividade = calibracao.ler"), { arquivo: false, titulo: "06d: avisa e mede" }),
+  ESPACO(),
+  P("A mensagem publicada é `cria/teste/no13/tds-ligado` com valor 1150 e unidade `ms`. Ela diz: “a partir de agora, o sensor fica ligado por 1150 ms”. O formato está no catálogo de tópicos do repositório telemetria‑cria, seção 4.4."),
+  NOTA("O fio + precisa estar no GPIO 32", ["Com o + no 3V3 o programa não consegue desligar o sensor, e o pH continua deslocado. Ao ligar, o sketch `06d` confere: se a saída do sensor não for a zero com o pino desligado, ele escreve no Monitor Serial **“o sensor parece ligado o tempo todo”**. No ensaio foi exatamente isso que aconteceu na primeira gravação."], VERMELHO),
+
+  H2("12.4 No servidor"),
+  P("O servidor grava o aviso como qualquer leitura. O módulo `servidor/src/interferencia.js` guarda os trechos avisados e responde se uma leitura caiu dentro de algum deles:"),
+  CODIGO(`// Para cada grandeza filtrada, o marcador que a atrapalha e as folgas.
+export const INTERFERENCIAS = Object.freeze({
+  ph: Object.freeze({ marcador: 'tds-ligado', antesMs: 300, depoisMs: 700 }),
+});
+
+// Aviso recebido: o sensor fica ligado de t ate t + duracaoMs.
+registrar(t, duracaoMs) {
+  janelas.push({ inicio: t, fim: t + Math.min(duracaoMs, MAIOR_DURACAO_MS) });
+}
+// A leitura feita em t caiu num trecho avisado (com as folgas da regra)?
+cobre(t, { antesMs, depoisMs }) {
+  return janelas.some((j) => t >= j.inicio - antesMs && t <= j.fim + depoisMs);
+}`, { arquivo: false, titulo: "servidor/src/interferencia.js (resumo)" }),
+  ESPACO(),
+  UL(["**As folgas** (0,3 s antes e 0,7 s depois) cobrem a diferença entre os relógios dos dois nós e a duração da própria medida de pH, que leva 0,15 s e tem a hora marcada no fim.",
+    "**A leitura que caiu no trecho não entra na estimativa** do filtro de redução de ruído. A estimativa fica como estava.",
+    "**Nada se perde no banco:** a leitura bruta continua gravada. Na aba “pH com redução de ruído” do painel ela aparece como uma cruz, e o CSV tem a coluna `descartada`.",
+    "**Vale para o projeto inteiro:** supõe‑se que as sondas de um projeto estão no mesmo reservatório."]),
+
+  H2("12.5 O ensaio da correção"),
+  P(`No mesmo dia, o programa novo foi gravado no nó \`teste/no13\` e as duas sondas voltaram ao balde por ${n(FN.minutos, 0)} minutos, das ${FN.entrada} às ${FN.fim}.`),
+  ...FIGURA(IMG("ensaio_antes_e_depois.png"), "O pH lido pelo nó ao longo da tarde. Na primeira faixa cinza o sensor de condutividade estava no balde e ligado o tempo todo; na segunda, no balde e ligado só na medida. As cruzes são as leituras que o servidor descartou.", 1.15),
+  TAB(["Pergunta", "Resposta", "Medida"], [
+    ["Ligar o sensor só na medida acaba com o deslocamento do pH?", "**Sim**", `pH de ${n(FN.ph_juntas)} com as duas sondas no balde e de ${n(FN.ph_sozinha)} com a de pH sozinha. Com o sensor sempre ligado: de ${n(SL.manobra7_primeira, 1)} a ${n(SL.manobra7_max, 1)}`],
+    ["0,8 s de espera bastam para o sensor responder?", "**Sim**", `na solução da horta a saída chega a 99 % do valor final em ${n(RS.t99_s, 1)} s`],
+    ["Os 3,3 V de um pino do ESP32 bastam para alimentar o sensor?", "**Sim**", `diferença de ${n(AL.diferenca_mv, 0)} mV (${n(AL.diferenca_pct, 1)} %) para o pino de 3,3 V. A calibração feita no 3V3 continua valendo`],
+    ["Quantas leituras de pH o servidor descarta?", `${n(FN.descartadas_pct, 0)} %`, `${FN.descartadas} de ${FN.leituras}, ${FN.seguidas === 0 ? "nunca duas seguidas" : FN.seguidas + " vezes duas seguidas"}`],
+    ["A leitura de pH feita com o sensor ligado sai errada?", "**Não se viu**", `${FN.com_sensor_ligado} leituras nessa condição, com mediana a ${n(FN.desvio_com_sensor_ligado)} pH das outras. São poucas: o descarte fica como proteção`],
+  ], [0.4, 0.15, 0.45]),
+  ESPACO(),
+  P(`O resultado mais importante é o primeiro. O efeito de 1 s de sensor ligado é muito menor que o do sensor sempre ligado, que levou minutos para chegar a 3 unidades de pH. Por isso o que resolve é **ligar o sensor só na medida**; o aviso e o descarte no servidor são uma segunda proteção, para a leitura que coincidir.`),
+  ...FIGURA(IMG("ensaio_ph_por_fase.png"), "Cada leitura de pH do ensaio da correção, pelo tempo entre o aviso do nó da condutividade e a leitura. As leituras feitas com o sensor ligado (faixa roxa) ficaram junto das outras.", 1.15),
+  H2("12.6 Quanto tempo o sensor leva para responder: o sketch 06e"),
+  P("Para saber se a espera de 0,8 s bastava, foi escrito um programa de diagnóstico. Ele liga o sensor pelo GPIO 32, anota a saída por 3 s, desliga e continua anotando por mais 1 s. Não usa Wi‑Fi nem biblioteca: os números saem no Monitor Serial."),
+  CODIGO(INO("06e_tds_tempo_de_resposta"), { titulo: "06e_tds_tempo_de_resposta.ino" }),
+  ESPACO(),
+  ...FIGURA(IMG("ensaio_resposta.png"), "Saída do sensor ao ser ligado (em 0 s) e desligado (em 3 s), na solução da horta e na água mineral. Cada ponto é a média de 50 ms.", 1.1),
+  TAB(["Tempo depois de ligar", "Saída na solução da horta"], [
+    ["0,05 s", `${n(RS.aos50_v)} V`],
+    ["0,1 s", `${n(RS.aos100_v)} V`],
+    ["0,2 s", `${n(RS.aos200_v)} V`],
+    ["0,8 s (a espera do programa)", `${n(RS.aos800_v)} V`],
+    ["de 2 a 3 s", `${n(RS.estavel_v)} V`],
+  ], [0.5, 0.5]),
+  ESPACO(),
+  UL([`**A subida é rápida:** 99 % do valor final em ${n(RS.t99_s, 1)} s. A espera de 0,8 s tem folga de quatro vezes.`,
+    `**A descida é mais lenta:** depois de desligado, a saída ainda estava em ${n(RS.depois_100_v)} V com 0,1 s e em ${n(RS.depois_1000_v)} V com 1 s. Por isso a folga do servidor é maior depois do fim avisado que antes.`,
+    `**Na água mineral o ensaio não serve:** a saída fica em ${n(RS.mineral_estavel_mv, 0)} mV, colada no piso do conversor do ESP32, que nesta placa foi de ${E.piso_do_conversor_mv} mV.`,
+    `**A saída traz o zumbido da rede elétrica.** Lida a cada 10 ms, ela oscilava num desenho que se repetia a cada 50 ms: são os 60 Hz da rede, captados pela água. Na solução, a diferença entre a menor e a maior amostra de uma janela de 50 ms foi de cerca de ${n(RS.zumbido_mv, 0)} mV. Os programas dos nós tiram a média de 30 amostras em 150 ms, que são 9 ciclos da rede, e por isso a leitura publicada não mostra o zumbido.`]),
+  ...FIGURA(IMG("ensaio_alimentacao.png"), "Saída estável do sensor na solução da horta, com o fio + no GPIO 32 e no 3V3. A leitura caía devagar durante todo o ensaio; descontada a queda, as duas alimentações dão o mesmo valor.", 1.1),
+  NOTA("O que continua em aberto", [
+    `**Um ensaio longo.** O da correção durou ${n(FN.minutos, 0)} minutos. Falta conferir em 24 horas se o pH se mantém e quantas leituras são descartadas.`,
+    `**O que acontece logo depois de o sensor desligar.** As ${FN.logo_depois_n} leituras de pH feitas nos 4 s seguintes ao trecho descartado saíram ${n(FN.logo_depois_diferenca)} pH abaixo das outras, e uma leitura aceita, ${n(FN.afastada_fase_s, 1)} s depois do aviso, marcou ${n(FN.afastada_ph, 1)}. É pouco dado para afirmar. Se um ensaio longo confirmar, a folga \`depoisMs\` do servidor deve aumentar.`,
+    "**O ruído do pH no balde.** É seis vezes maior no balde que num copo parado, com ou sem o sensor de condutividade. O zumbido de 60 Hz é o principal suspeito, porque o balde tem a bomba ligada à tomada. Falta medir.",
+    "**A condutividade contra o medidor manual,** com o sensor já ligado pelo GPIO 32.",
+    "**O nó `horta/no1`,** que lê os dois sensores no mesmo ESP32, não foi ensaiado.",
+    "**O isolador analógico** recomendado pela DFRobot não foi necessário neste ensaio. Se o pH voltar a desviar com o sensor ligado só na medida, é o próximo passo.",
   ], VERMELHO),
   ESPACO(),
   P("Na bancada, ponha as duas sondas **o mais longe possível** uma da outra dentro do reservatório, como na figura 1."),
@@ -444,6 +562,7 @@ Daqui em diante:   CE a 25 C  =  curva(V)  x  K  /  [1 + 0,02 x (T - 25)]`, { ar
     ["Histórico", "as últimas 150 leituras, enquanto a página está aberta", "tudo, no banco de dados, com exportação em CSV"],
     ["Calibração", "pela página ou pelo Monitor Serial; fator K", "pela ferramenta `calibrar.py`, na USB; a reta fica no nó"],
     ["Sem calibrar", "mostra a leitura com K = 1", "**não publica** a condutividade"],
+    ["Intervalo de medida", "5 s", "**13 s**, com o aviso `tds-ligado` antes de ligar o sensor (seção 12)"],
     ["Placa no Arduino IDE", "ESP32 Dev Module", "DOIT ESP32 DEVKIT V1"],
   ], [0.2, 0.4, 0.4]),
   ESPACO(),
@@ -458,9 +577,12 @@ Daqui em diante:   CE a 25 C  =  curva(V)  x  K  /  [1 + 0,02 x (T - 25)]`, { ar
     ["`calibracao.sensor(\"condutividade\", \"uS/cm\", ..., 1.0, 0.0, true)`", "registra o sensor: medida = 1 × bruto + 0 até a calibração; o `true` diz que ele **exige** calibração"],
     ["`no.iniciar(...)`", "liga Wi‑Fi, broker e relógio, com os dados do `credenciais.h`"],
     ["`no.manter()`", "em todo `loop()`: reconecta o que caiu e reenvia a fila"],
-    ["`no.aCada(10000)`", "verdadeiro a cada 10 s, e só depois de o relógio estar certo"],
+    ["`no.aCada(INTERVALO_MS)`", "verdadeiro a cada 13 s, e só depois de o relógio estar certo. São 13 s, e não os 10 s dos outros nós, para a medida não coincidir sempre com a leitura do nó do pH (seção 12.2)"],
+    ["`no.publicar(\"tds-ligado\", TEMPO_AVISADO_MS, \"ms\")`", "o aviso ao servidor, 0,15 s antes de ligar o sensor: “vou ficar ligado por 1150 ms”"],
     ["`no.publicar(\"condutividade\", valor, \"uS/cm\")`", "publica a leitura, ou guarda na fila se não houver conexão"],
   ], [0.44, 0.56]),
+  ESPACO(),
+  NOTA("Sem termômetro: o sketch 06d", ["O `06d_tds_esp32_telemetria_so_tds` é o `06c` sem o DS18B20: só o sensor de condutividade, com a temperatura da água escrita à mão no programa e a reta de calibração também. Publica a mais a tensão da saída do sensor (`tensao`), que mostra se a sonda está no ar ou se o módulo saturou. É o programa do nó `teste/no13`, usado nos ensaios de dezembro de 2026."]),
   ESPACO(),
   P("A unidade vai escrita `uS/cm`, sem a letra grega: o catálogo de tópicos só aceita caracteres simples, para não dar erro no Arduino nem no CSV. O painel mostra µS/cm."),
   H2("13.3 Preparar e gravar"),
@@ -519,7 +641,9 @@ py calibracao/calibrar.py --porta COM5 condutividade       (conduz a calibracao)
     ["Leitura cai quando a sonda encosta na parede", "efeito de borda", "manter a sonda no meio, sempre na mesma posição"],
     ["Temperatura 25,0 °C fixa e aviso “sem DS18B20”", "resistor de 4,7 kΩ faltando ou fio de dados no pino errado", "conferir o resistor entre o amarelo e o 3V3 e o GPIO 4"],
     ["CE muda ao longo do dia sem ninguém mexer", "evaporação e consumo de água (seção 6.3); temperatura sem correção", "normal até uns 10 a 20 %; conferir se o DS18B20 está lendo"],
-    ["O pH do painel desvia quando este sensor está na água", "interferência entre as sondas", "seção 12"],
+    ["O pH do painel sobe 2 ou 3 unidades quando este sensor está na água", "sensor de condutividade ligado o tempo todo: fio + no 3V3, ou programa que não desliga o sensor", "passar o + para o GPIO 32 e gravar o `06c` ou o `06d` (seção 12)"],
+    ["Monitor Serial: “o sensor parece ligado o tempo todo”", "o fio + não está no GPIO 32", "conferir o fio; com o pino desligado a saída A tem de ir a zero"],
+    ["Na aba do pH aparecem cruzes de vez em quando", "leituras de pH feitas com este sensor ligado, que o servidor deixou fora da estimativa", "é o esperado: cerca de uma em cada seis (seção 12.4)"],
     ["O ESP32 reinicia ao ligar o Wi‑Fi", "cabo USB ou carregador fraco", "carregador de 5 V e 1 A ou mais; cabo curto"],
     ["O celular entra na rede, mas a página não abre", "dados móveis ligados, ou foi digitado `https`", "desligar os dados móveis; digitar `http://192.168.4.1`"],
     ["Monitor Serial: “condutividade sem calibrar”", "o nó `06c` exige calibração", "rodar o `calibrar.py` (seção 13.4)"],
@@ -549,15 +673,17 @@ py calibracao/calibrar.py --porta COM5 condutividade       (conduz a calibracao)
   H1("17. O que foi e o que não foi verificado"),
   TAB(["Item", "Situação"], [
     ["Sketches `06` e `06b`", "compilam com `arduino-cli` para `esp32:esp32:esp32` (core 3.x). **Não foram gravados numa placa**"],
-    ["Sketch `06c`", "compila para `esp32:esp32:esp32doit-devkit-v1` com a CriaTelemetria 0.2.0. **Não foi gravado nem ligado ao servidor**"],
+    ["Sketch `06c`", "compila para `esp32:esp32:esp32doit-devkit-v1` com a CriaTelemetria 0.2.0. **Não foi gravado nem ligado ao servidor**; o aviso `tds-ligado` e os 13 s foram ensaiados no `06d`, que tem as mesmas linhas"],
+    ["Sketches `06d` e `06e`", "gravados no nó `teste/no13` em 03/12/2026. O `06d` ficou ligado ao servidor da escola, com as duas sondas no balde da horta"],
     ["Sensor, sonda e DS18B20", "nada foi montado. Tensões, tempos e limites vêm da documentação e do programa do `horta/no1`"],
     ["Anúncio do Mercado Livre", "não abriu sem login. O modelo foi tomado pelo nome do anúncio, TDS Meter V1.0"],
     ["Página do celular", "aberta no computador, com simulador. Não foi aberta num celular ligado a um ESP32"],
     ["Painel da telemetria", "o painel real, com leituras de um simulador. Não é captura do servidor da escola"],
     ["Calibração e critério de ±5 %", "o procedimento está descrito; **nenhuma calibração foi feita**. Só o ensaio dirá se este módulo, lido direto pelo ESP32, cumpre os ±5 %"],
     ["Segunda solução (padrão diluído pela metade)", "o valor de 717,5 µS/cm vem da tabela do Standard Methods 2510; a diluição em si não foi ensaiada, e o erro da proveta e a qualidade da água destilada entram na conta"],
-    ["Ligar o sensor pelo GPIO 32", "copiado do `horta/no1`. Não foi testado se evita a interferência no pH, nem se 0,8 s bastam (seção 12)"],
-    ["Zona morta do conversor do ESP32", "o limite de 0,15 V vem da documentação da Espressif; o valor real varia de placa para placa"],
+    ["Ligar o sensor pelo GPIO 32", `**ensaiado em ${E.data}** (seção 12.5): evita o deslocamento do pH, 0,8 s bastam e os 3,3 V do pino bastam. O ensaio durou ${n(FN.minutos, 0)} minutos; falta um de 24 horas`],
+    ["Descarte das leituras de pH no servidor", `funcionou no ensaio: ${FN.descartadas} de ${FN.leituras} leituras descartadas. Não se viu erro nas leituras feitas com o sensor ligado, então o ensaio não prova que o descarte é necessário`],
+    ["Zona morta do conversor do ESP32", `o limite de 0,15 V vem da documentação da Espressif; na placa do nó \`teste/no13\` o piso medido foi de ${E.piso_do_conversor_mv} mV`],
     ["Bancada de 25 posições", "o repositório da telemetria só informa “NFT de 25 posições”. Volume do reservatório, canais e vazão precisam ser medidos"],
     ["Faixas de CE por fase (seção 5.4)", "síntese deste tutorial a partir das fontes; não é recomendação oficial"],
     ["Boletim Técnico 180 do IAC", "não foi consultado; a regra de reposição vem dos artigos de Furlani na Infobibos e da Embrapa"],
@@ -597,6 +723,7 @@ py calibracao/calibrar.py --porta COM5 condutividade       (conduz a calibracao)
   H2("Projeto"),
   UL([
     "Telemetria‑cria: `README.md`, `mqtt/catalogo-topicos.md`, `firmware/horta-no1/` (programa e README), `firmware/biblioteca-cria/README.md`, `calibracao/README.md` e `validacao/README.md`.",
+    "Telemetria‑cria, ensaio de 03/12/2026: `validacao/interferencia-ph-condutividade-2026-12-03/` (caderno de laboratório, dados e análise), `servidor/src/interferencia.js` e `mqtt/catalogo-topicos.md`, seção 4.4.",
     "Tutoriais irmãos, na pasta `aula-agua/saida`: pH‑4502C (instalação e calibração) e timer da bomba da hidroponia.",
   ]),
 ];
