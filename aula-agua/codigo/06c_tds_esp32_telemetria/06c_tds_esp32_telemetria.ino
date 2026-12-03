@@ -5,10 +5,16 @@
   Bibliotecas: CriaTelemetria (telemetria-cria/firmware/biblioteca-cria), PubSubClient, OneWire
                e DallasTemperature
 
-  O que ele faz: a cada 10 s le a temperatura e a condutividade e publica no broker da escola,
+  O que ele faz: a cada 13 s le a temperatura e a condutividade e publica no broker da escola,
   nos topicos do catalogo (telemetria-cria/mqtt/catalogo-topicos.md):
      cria/<projeto>/<no>/temperatura     C       DS18B20 mergulhado na solucao
+     cria/<projeto>/<no>/tds-ligado      ms      aviso: "vou ligar o sensor por este tempo"
      cria/<projeto>/<no>/condutividade   uS/cm   referida a 25 C; so depois de calibrada
+
+  O sensor de condutividade, ligado, desloca em 2 a 3 unidades a leitura da sonda de pH que
+  esta na mesma agua. Por isso ele so e ligado na hora da medida (GPIO 32), o no avisa o
+  servidor antes de ligar e mede a cada 13 s, para nao coincidir sempre com os 10 s do no do
+  pH. O servidor descarta do filtro do pH as leituras feitas no trecho avisado.
   O servidor grava no banco e o painel mostra o no sozinho, sem mudar nada no servidor.
 
   Ligacoes (as mesmas do sketch 06b):
@@ -44,7 +50,12 @@ const int PINO_TDS = 34;                       // saida A do sensor (ADC1: funci
 const int PINO_ALIMENTACAO_TDS = 32;           // pino + do sensor
 const int PINO_DS18B20 = 4;
 const bool DESLIGAR_TDS_ENTRE_LEITURAS = true; // o sensor ligado atrapalha a sonda de pH
-const uint32_t ESPERA_TDS_LIGADO_MS = 800;
+const uint32_t ESPERA_TDS_LIGADO_MS = 800;     // tempo para a saida do sensor estabilizar
+const uint32_t AVISO_ANTES_DE_LIGAR_MS = 150;  // o aviso precisa chegar ao servidor antes
+// Tempo que o servidor deve considerar "sensor ligado", contado do aviso: a antecedencia, a
+// espera e a medida (30 leituras a cada 5 ms), com folga.
+const uint32_t TEMPO_AVISADO_MS = AVISO_ANTES_DE_LIGAR_MS + ESPERA_TDS_LIGADO_MS + 200;
+const uint32_t INTERVALO_MS = 13000;           // 13 s: nao coincide com os 10 s do no do pH
 const double COEFICIENTE_DE_TEMPERATURA = 0.02;   // 2 % por grau, referido a 25 C
 const double MENOR_TENSAO_V = 0.16;            // abaixo disto o ADC do ESP32 nao le
 const double MAIOR_TENSAO_V = 2.25;            // fim da escala do modulo (saida ate 2,3 V)
@@ -133,7 +144,7 @@ void setup() {
 void loop() {
   calibracao.atender();                        // comandos da ferramenta de calibracao, pela USB
   no.manter();                                 // Wi-Fi, broker, hora certa e fila
-  if (!no.aCada(10000)) return;                // a cada 10 s, e so depois de acertar a hora
+  if (!no.aCada(INTERVALO_MS)) return;         // a cada 13 s, e so depois de acertar a hora
 
   double temperatura = temperaturaBruta();
   if (isnan(temperatura)) Serial.println("[ce] DS18B20 sem leitura: confira os fios e o 4,7 k.");
@@ -143,7 +154,12 @@ void loop() {
     Serial.println("[ce] condutividade sem calibrar: nada publicado (rode o calibrar.py).");
     return;
   }
-  double condutividade = calibracao.ler("condutividade");
+  // Avisa ANTES de ligar: o servidor deixa de fora do filtro do pH as leituras deste trecho.
+  if (DESLIGAR_TDS_ENTRE_LEITURAS) {
+    no.publicar("tds-ligado", TEMPO_AVISADO_MS, "ms");
+    delay(AVISO_ANTES_DE_LIGAR_MS);
+  }
+  double condutividade = calibracao.ler("condutividade");   // liga, espera, le e desliga
   if (isnan(condutividade) || condutividade < 0 || condutividade > 3000) {
     Serial.println("[ce] condutividade com falha ou fora da faixa do sensor: nao publicada.");
     return;

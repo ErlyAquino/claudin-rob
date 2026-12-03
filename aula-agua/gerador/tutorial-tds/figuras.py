@@ -8,7 +8,7 @@
   decisao_ce.png      repor agua ou nutriente: o que fazer com a CE subindo, caindo ou parada
   calibracao_k.png    a calibracao em um ponto (fator K) e a verificacao com a tolerancia de 5 %
   bancada_ce.png      a bancada NFT e o lugar da sonda de condutividade no reservatorio
-  liga_desliga.png    o sensor de condutividade ligado so durante a propria leitura (convivio com a sonda de pH)
+  liga_desliga.png    o sensor de condutividade ligado 1 s a cada 13 s, o aviso ao servidor e as leituras de pH a cada 10 s
 Uso (a partir de python-dados/):  uv run python ../aula-agua/gerador/tutorial-tds/figuras.py
 """
 import os
@@ -297,26 +297,39 @@ def bancada_ce():
 
 # ---------------------------------------------------------------- 10: liga e desliga
 def liga_desliga():
-    fig, ax = plt.subplots(figsize=(9.0, 2.9))
-    t = np.linspace(0, 22, 2200)
-    lig = ((t % 10) >= 0.9) & ((t % 10) < 1.9)
-    ax.fill_between(t, 2.2, 2.2 + 0.9 * lig, step="pre", color=LARANJA, alpha=0.85)
-    ax.plot(t, 2.2 + 0.9 * lig, color=LARANJA, lw=1.2, drawstyle="steps-pre")
-    for t0 in (0, 10, 20):
-        ax.add_patch(Rectangle((t0 + 0.05, 0.9), 0.8, 0.7, fc=VERDE, ec="none", alpha=0.8))
-        ax.add_patch(Rectangle((t0 + 1.7, 0.9), 0.2, 0.7, fc=AZUL, ec="none"))
-        if t0 < 20:
-            ax.add_patch(Rectangle((t0 + 2.3, 0.9), 0.5, 0.7, fc="#8e44ad", ec="none", alpha=0.8))
-    ax.text(-0.3, 2.65, "sensor de\ncondutividade", ha="right", va="center", fontsize=8.5, color=LARANJA)
-    ax.text(-0.3, 1.25, "o que o nó lê", ha="right", va="center", fontsize=8.5, color=CINZA)
-    ax.text(1.4, 3.25, "ligado 0,8 s + leitura", ha="center", fontsize=8, color=LARANJA)
-    ax.text(6.4, 2.6, "desligado (GPIO 32 em 0 V): não injeta corrente na solução", ha="center", fontsize=8, color=CINZA)
-    ax.text(0.45, 0.55, "temperatura", ha="center", fontsize=7.5, color=VERDE)
-    ax.text(1.8, 1.72, "CE", ha="center", fontsize=7.5, color=AZUL)
-    ax.text(2.3, 0.55, "pH (nó horta/no1)", ha="left", fontsize=7.5, color="#8e44ad")
-    ax.set_xlim(-3.6, 22); ax.set_ylim(0.2, 3.6); ax.set_yticks([])
-    ax.set_xlabel("tempo (s): o nó publica a cada 10 s")
-    for s in ("top", "right", "left"): ax.spines[s].set_visible(False)
+    """O sensor de condutividade ligado 1 s a cada 13 s, o aviso ao servidor e as leituras de pH a cada 10 s."""
+    fig, ax = plt.subplots(figsize=(9.0, 3.3))
+    ROXO = "#8e44ad"
+    aviso_antes, ligado, folga_antes, folga_depois, avisado = 0.15, 0.96, 0.3, 0.7, 1.15
+    fim = 50
+    # Linha de cima: o sensor de condutividade (um ciclo a cada 13 s).
+    for t0 in np.arange(2.0, fim, 13.0):
+        ax.add_patch(Rectangle((t0 - folga_antes, 2.05), folga_antes + avisado + folga_depois, 1.2, fc="#d9d9d9", ec="none", zorder=1))
+        ax.add_patch(Rectangle((t0 + aviso_antes, 2.2), ligado, 0.9, fc=LARANJA, ec="none", alpha=0.9, zorder=3))
+        ax.plot([t0, t0], [2.05, 3.45], color=AZUL, lw=1.4, zorder=4)
+        ax.plot([t0], [3.45], marker="v", color=AZUL, markersize=6, zorder=4)
+    ax.plot([0, fim], [2.2, 2.2], color=LARANJA, lw=1.2, zorder=2)
+    # Linha de baixo: as leituras de pH (uma a cada 10 s, 0,15 s cada).
+    for t0 in np.arange(5.6, fim, 10.0):
+        atrapalhada = any(t - folga_antes <= t0 <= t + avisado + folga_depois for t in np.arange(2.0, fim, 13.0))
+        ax.add_patch(Rectangle((t0 - 0.15, 0.75), 0.3, 0.8, fc=CINZA if atrapalhada else ROXO, ec="none", zorder=3))
+        if atrapalhada:
+            ax.text(t0, 1.72, "×", ha="center", va="center", fontsize=15, color=VERM, fontweight="bold", zorder=5)
+            ax.plot([t0, t0], [1.55, 2.05], color=CINZA, lw=0.8, ls=":", zorder=2)
+            ax.text(t0 + 0.9, 1.72, "caiu no trecho avisado:\no servidor não usa", ha="left", va="center", fontsize=7.8, color=VERM)
+    ax.plot([0, fim], [0.75, 0.75], color=ROXO, lw=1.2, zorder=2)
+    ax.text(-0.6, 2.65, "sensor de\ncondutividade", ha="right", va="center", fontsize=8.5, color=LARANJA)
+    ax.text(-0.6, 1.15, "leituras\nde pH", ha="right", va="center", fontsize=8.5, color=ROXO)
+    ax.text(2.0, 3.62, "aviso “tds-ligado”", ha="center", fontsize=8, color=AZUL)
+    ax.text(2.0 + 1.6, 2.65, "ligado cerca de 1 s\n(espera de 0,8 s + leitura)", ha="left", va="center", fontsize=8, color=LARANJA)
+    ax.text(21.7, 2.65, "desligado (GPIO 32 em 0 V):\nnão aplica tensão na solução", ha="center", va="center", fontsize=8, color=CINZA)
+    ax.annotate("", xy=(15.0, 3.75), xytext=(28.0, 3.75), arrowprops={"arrowstyle": "<->", "color": CINZA, "lw": 0.9})
+    ax.text(21.5, 3.83, "13 s", ha="center", fontsize=8, color=CINZA)
+    ax.annotate("", xy=(25.6, 0.42), xytext=(35.6, 0.42), arrowprops={"arrowstyle": "<->", "color": CINZA, "lw": 0.9})
+    ax.text(30.6, 0.12, "10 s", ha="center", fontsize=8, color=CINZA)
+    ax.set_xlim(-7.5, fim); ax.set_ylim(0.0, 4.05); ax.set_yticks([])
+    ax.set_xlabel("tempo (s)")
+    for lado in ("top", "right", "left"): ax.spines[lado].set_visible(False)
     fig.tight_layout()
     salvar(fig, "liga_desliga.png")
 
